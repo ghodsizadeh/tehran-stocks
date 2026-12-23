@@ -127,14 +127,18 @@ class SupervisorMessage(SerializableMixin):
 
 @dataclass(frozen=True, slots=True)
 class ETFInfo(SerializableMixin):
-    """ETF Net Asset Value (NAV) and cancellation/subscription pricing."""
+    """ETF Net Asset Value (NAV) and cancellation/subscription pricing, in IRR.
+
+    ``statistical_nav`` is ``None`` when TSETMC does not publish it. ``last_price`` is not part
+    of the TSETMC NAV response: take it from a quote to compute the premium.
+    """
 
     ins_code: str
     date: date | None = None
     time: str = ""
     redemption_nav: float = 0.0
     subscription_nav: float = 0.0
-    statistical_nav: float = 0.0
+    statistical_nav: float | None = None
     last_price: float | None = None
 
     @property
@@ -151,6 +155,7 @@ class ETFInfo(SerializableMixin):
         last_price: float | None = None,
     ) -> ETFInfo:
         payload = data.get("etf") if isinstance(data.get("etf"), Mapping) else data
+        statistical_nav = _as_optional_float(_pick(payload, "pStatVal", "statistical_nav"))
         return cls(
             ins_code=_resolve_ins_code(payload, ins_code),
             date=_as_optional_date(_pick(payload, "dEven", "deven", "date")),
@@ -161,7 +166,7 @@ class ETFInfo(SerializableMixin):
             subscription_nav=_as_float(
                 _pick(payload, "pSubcptVal", "pSubTran", "subscription_nav", default=0.0)
             ),
-            statistical_nav=_as_float(_pick(payload, "pStatVal", "statistical_nav", default=0.0)),
+            statistical_nav=statistical_nav if statistical_nav else None,
             last_price=_as_optional_float(_pick(payload, "last_price", default=last_price)),
         )
 

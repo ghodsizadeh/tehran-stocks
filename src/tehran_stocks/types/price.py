@@ -17,6 +17,7 @@ from tehran_stocks.types._base import (
     _as_optional_time,
     _as_str,
     _pick,
+    _price_change,
 )
 
 
@@ -58,9 +59,11 @@ class Quote(SerializableMixin):
         )
         last = _as_float(_pick(payload, "pDrCotVal", "last", default=0.0))
         yesterday = _as_float(_pick(payload, "priceYesterday", "yesterday", default=0.0))
-        change = _as_float(
-            _pick(payload, "priceChange", "change"),
-            default=(last - yesterday) if yesterday else 0.0,
+        change = _price_change(
+            last,
+            yesterday,
+            reported=_as_optional_float(_pick(payload, "priceChange", "change")),
+            volume=_pick(payload, "qTotTran5J", "volume"),
         )
         change_pct = (change / yesterday * 100.0) if yesterday > 0 else 0.0
         return cls(
@@ -94,9 +97,27 @@ class Quote(SerializableMixin):
         )
 
 
+def _fill_untraded_ohl(
+    open_: float,
+    high: float,
+    low: float,
+    *,
+    close: float,
+    volume: int,
+) -> tuple[float, float, float]:
+    """Replace zero open/high/low with ``close`` for a day without trades."""
+    if volume != 0:
+        return open_, high, low
+    return open_ or close, high or close, low or close
+
+
 @dataclass(frozen=True, slots=True)
 class DailyBar(SerializableMixin):
-    """Daily OHLCV bar for an instrument."""
+    """Daily OHLCV bar for an instrument.
+
+    TSETMC sends ``0`` for open/high/low on days without trades (halts, holidays). Those days
+    are returned as flat candles at the closing price, with ``volume == 0``.
+    """
 
     ins_code: str
     date: date
@@ -123,16 +144,24 @@ class DailyBar(SerializableMixin):
     @classmethod
     def from_tsetmc(cls, data: Mapping[str, Any], ins_code: str = "") -> DailyBar:
         close = _as_float(_pick(data, "pClosing", "close", default=0.0))
+        volume = _as_int(_pick(data, "qTotTran5J", "volume", default=0))
+        open_, high, low = _fill_untraded_ohl(
+            _as_float(_pick(data, "priceFirst", "open", default=close)),
+            _as_float(_pick(data, "priceMax", "high", default=close)),
+            _as_float(_pick(data, "priceMin", "low", default=close)),
+            close=close,
+            volume=volume,
+        )
         return cls(
             ins_code=_as_str(_pick(data, "insCode", "ins_code", default=ins_code)),
             date=_as_date(_pick(data, "dEven", "date")),
-            open=_as_float(_pick(data, "priceFirst", "open", default=close)),
-            high=_as_float(_pick(data, "priceMax", "high", default=close)),
-            low=_as_float(_pick(data, "priceMin", "low", default=close)),
+            open=open_,
+            high=high,
+            low=low,
             close=close,
             last=_as_float(_pick(data, "pDrCotVal", "last", default=close)),
             yesterday=_as_float(_pick(data, "priceYesterday", "yesterday", default=0.0)),
-            volume=_as_int(_pick(data, "qTotTran5J", "volume", default=0)),
+            volume=volume,
             value=_as_int(_pick(data, "qTotCap", "value", default=0)),
             trade_count=_as_int(_pick(data, "zTotTran", "trade_count", default=0)),
         )

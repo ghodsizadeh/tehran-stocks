@@ -74,7 +74,7 @@ Every resource module exposes both Sync and Async methods on `client.<namespace>
 | **`disclosures`** | `shareholders(symbol)` | `/api/Shareholder/GetInstrumentShareHolderLast/{insCode}` | Major shareholders (`>1%`), share count, ownership %, daily change |
 | **`disclosures`** | `codal(symbol, limit=10)` | `/api/Codal/GetPreparedDataByInsCode/{limit}/{insCode}` | Codal announcements, financial statements, tracing numbers |
 | **`disclosures`** | `messages(symbol, limit=None)` | `/api/Msg/GetMsgByInsCode/{insCode}` | Market supervisor messages (halts, reopenings, AGMs) |
-| **`funds`** | `etf(symbol)` | `/api/Fund/GetETFByInsCode/{insCode}` | ETF `redemption_nav`, `subscription_nav`, `statistical_nav`, `nav_premium_pct` |
+| **`funds`** | `etf(symbol)` | `/api/Fund/GetETFByInsCode/{insCode}` | ETF `redemption_nav`, `subscription_nav`, `statistical_nav` (`None` if unpublished), `nav_premium_pct` (`None` without a price) |
 | **`funds`** | `options(flow=1)` | `/api/Instrument/GetInstrumentOptionMarketWatch/{flow}` | Live options chain (call and put sides) |
 
 ### Domain Models & Exceptions
@@ -247,12 +247,12 @@ Entrypoints: `tse mcp` or `tehran-stocks-mcp`. Uses `from mcp.server.mcpserver i
 6. `get_fundamentals_and_events(symbol, include_statistics=True, include_shareholders=True, include_share_changes=True, include_adjustments=True, include_etf=False)` — Fundamentals, identity, statistics, shareholders, corporate actions, ETF NAV
 7. `get_market_overview(flow=1, include_sectors=True, include_top_trades=False, top_limit=10)` — TEDPIX, equal-weighted index, breadth spread, totals & sectors
 8. `get_indices(flow=1, index_code=None, history_days=30, include_effect=True)` — All 57 indices plus optional daily history & index-effect movers
-9. `screen_market(sector_code=None, query=None, min_value=None, min_volume=None, min_change_pct=None, max_change_pct=None, min_buyer_power=None, min_real_money_flow=None, queue_only=None, sort_by="value", ascending=False, limit=20)` — Full live market watch + flow screener in 2 HTTP calls
+9. `screen_market(sector_code=None, query=None, min_value=None, min_volume=None, min_change_pct=None, max_change_pct=None, min_buyer_power=None, min_real_money_flow=None, queue_only=None, exclude_queue=None, sort_by="value", ascending=False, limit=20)` — Full live market watch + flow screener in 2 HTTP calls
 10. `get_disclosures(symbol, codal_limit=10, messages_limit=10)` — Codal announcements & supervisor messages
 
 **Active When `--db` / `TEHRAN_STOCKS_DB` Is Set**:
 11. `sync_local_db(symbols=None, sector=None, all_instruments=False, include_client_type=True)` — Run incremental `AsyncSyncService` into the configured store
-12. `query_local_db(sql, limit=200)` — Execute read-only SQL queries (mutating queries blocked)
+12. `query_local_db(sql, limit=200)` — Execute read-only SQL queries (mutating queries blocked). Reads at most `limit` rows; `total_rows` is null when `truncated`
 
 ### MCP Resources (3)
 

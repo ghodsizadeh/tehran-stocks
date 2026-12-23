@@ -20,6 +20,7 @@ from tehran_stocks.storage._sql import (
     daily_bar_to_row,
     dedupe_rows,
     escape_like,
+    fetch_rows,
     instrument_to_row,
     normalize_identifier,
     normalize_persian,
@@ -34,6 +35,7 @@ from tehran_stocks.storage._sql import (
     slice_recent,
     utc_now_iso,
     validate_limit,
+    validate_max_rows,
     validate_readonly_sql,
 )
 from tehran_stocks.types.client_type import ClientTypeDaily
@@ -164,14 +166,20 @@ class SQLiteStore:
         *,
         auto_init: bool = True,
         timeout: float = 30.0,
+        read_only: bool = False,
     ) -> None:
         self.path = _parse_sqlite_target(target)
         self._is_memory = self.path is None
+        read_only = read_only and not self._is_memory
         self._timeout = float(timeout)
         self._lock = threading.RLock()
         self._closed = False
 
-        if self.path is not None:
+        if self.path is not None and read_only:
+            if not self.path.is_file():
+                raise StorageError(f"Database file not found: {self.path}")
+            db_arg = f"{self.path.resolve().as_uri()}?mode=ro"
+        elif self.path is not None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             db_arg = str(self.path)
         else:
@@ -182,17 +190,18 @@ class SQLiteStore:
                 db_arg,
                 timeout=self._timeout,
                 check_same_thread=False,
+                uri=read_only,
             )
             self._conn.row_factory = sqlite3.Row
             self._conn.execute("PRAGMA foreign_keys = ON")
             self._conn.execute(f"PRAGMA busy_timeout = {max(int(self._timeout * 1000), 1000)}")
-            if not self._is_memory:
+            if not self._is_memory and not read_only:
                 self._conn.execute("PRAGMA journal_mode = WAL")
                 self._conn.execute("PRAGMA synchronous = NORMAL")
         except sqlite3.Error as exc:
             raise StorageError(f"Failed to open SQLite database {target!r}: {exc}") from exc
 
-        if auto_init:
+        if auto_init and not read_only:
             self.init_schema()
 
     def _ensure_open(self) -> None:
@@ -684,8 +693,14 @@ class SQLiteStore:
         self,
         sql: str,
         params: Mapping[str, Any] | Sequence[Any] | None = None,
+        *,
+        max_rows: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Execute a validated read-only query (``SELECT``/``WITH``/``PRAGMA``) on ``?mode=ro``."""
+        """Execute a validated read-only query (``SELECT``/``WITH``/``PRAGMA``) on ``?mode=ro``.
+
+        ``max_rows`` stops reading from the database after that many rows.
+        """
+        validate_max_rows(max_rows)
         cleaned_sql = validate_readonly_sql(sql, allow_pragma=True)
         bound_params: Mapping[str, Any] | tuple[Any, ...]
         if params is None:
@@ -704,7 +719,7 @@ class SQLiteStore:
                     if cursor.description is None:
                         return []
                     columns = [col[0] for col in cursor.description]
-                    return [dict(zip(columns, row)) for row in cursor.fetchall()]
+                    return [dict(zip(columns, row)) for row in fetch_rows(cursor, max_rows)]
                 except sqlite3.Error as exc:
                     raise StorageError(f"Read-only query failed: {exc}") from exc
                 finally:
@@ -723,7 +738,7 @@ class SQLiteStore:
                 if cursor.description is None:
                     return []
                 columns = [col[0] for col in cursor.description]
-                return [dict(zip(columns, row)) for row in cursor.fetchall()]
+                return [dict(zip(columns, row)) for row in fetch_rows(cursor, max_rows)]
             except sqlite3.Error as exc:
                 raise StorageError(f"Read-only query failed: {exc}") from exc
             finally:

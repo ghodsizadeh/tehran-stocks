@@ -74,7 +74,7 @@ jobs:
       SYNC_MODE: ${{ inputs.mode || 'incremental' }}
       SYNC_SECTOR: ${{ inputs.sector || '' }}
       SYNC_SYMBOLS: ${{ inputs.symbols || '' }}
-      INCLUDE_CLIENT_TYPES: ${{ inputs.include_client_types != false && 'true' || 'false' }}
+      INCLUDE_CLIENT_TYPES: ${{ github.event_name == 'schedule' && 'true' || (inputs.include_client_types != false && 'true' || 'false') }}
       INCLUDE_SHARE_CHANGES: ${{ inputs.include_share_changes == true && 'true' || 'false' }}
       CONCURRENCY: ${{ inputs.concurrency || '4' }}
       TIMEOUT: ${{ inputs.timeout || '30' }}

@@ -17,6 +17,7 @@ from tehran_stocks.types._base import (
     _as_optional_time,
     _as_str,
     _pick,
+    _price_change,
 )
 from tehran_stocks.types.price import OrderBookLevel
 
@@ -54,9 +55,11 @@ class MarketWatchItem(SerializableMixin):
     def from_tsetmc(cls, data: Mapping[str, Any]) -> MarketWatchItem:
         last = _as_float(_pick(data, "pdv", "pDrCotVal", "last", default=0.0))
         yesterday = _as_float(_pick(data, "py", "priceYesterday", "yesterday", default=0.0))
-        change = _as_float(
-            _pick(data, "pCh", "priceChange", "change"),
-            default=(last - yesterday) if yesterday else 0.0,
+        change = _price_change(
+            last,
+            yesterday,
+            reported=_as_optional_float(_pick(data, "pCh", "priceChange", "change")),
+            volume=_pick(data, "qtj", "qTotTran5J", "volume"),
         )
         change_pct = (change / yesterday * 100.0) if yesterday > 0 else 0.0
         raw_book = _pick(data, "blDs", "order_book", default=()) or ()

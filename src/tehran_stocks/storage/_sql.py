@@ -12,7 +12,7 @@ from tehran_stocks.exceptions import StorageError
 from tehran_stocks.types.client_type import ClientTypeDaily
 from tehran_stocks.types.instrument import Instrument, ShareChange
 from tehran_stocks.types.market import Sector
-from tehran_stocks.types.price import DailyBar, PriceAdjustment
+from tehran_stocks.types.price import DailyBar, PriceAdjustment, _fill_untraded_ohl
 from tehran_stocks.utils.jalali import int_to_date, jalali_to_gregorian
 from tehran_stocks.utils.persian import normalize_persian
 
@@ -304,6 +304,16 @@ def validate_readonly_sql(sql: str, *, allow_pragma: bool) -> str:
     return cleaned
 
 
+def validate_max_rows(max_rows: int | None) -> None:
+    if max_rows is not None and max_rows < 1:
+        raise StorageError("max_rows must be >= 1")
+
+
+def fetch_rows(result: Any, max_rows: int | None) -> list[Any]:
+    """Fetch every row, or at most ``max_rows``, from a DB-API cursor or SQLAlchemy result."""
+    return list(result.fetchall() if max_rows is None else result.fetchmany(max_rows))
+
+
 def dedupe_rows(
     rows: Iterable[dict[str, Any]],
     key_fields: tuple[str, ...],
@@ -416,16 +426,22 @@ def row_to_instrument(row: Mapping[str, Any]) -> Instrument:
 
 
 def row_to_daily_bar(row: Mapping[str, Any]) -> DailyBar:
+    # Databases written before v3.0.1 store zero open/high/low for days without trades.
+    close = float(row["close"])
+    volume = int(row["volume"])
+    open_, high, low = _fill_untraded_ohl(
+        float(row["open"]), float(row["high"]), float(row["low"]), close=close, volume=volume
+    )
     return DailyBar(
         ins_code=str(row["ins_code"]),
         date=coerce_row_date(row["date"]),
-        open=float(row["open"]),
-        high=float(row["high"]),
-        low=float(row["low"]),
-        close=float(row["close"]),
+        open=open_,
+        high=high,
+        low=low,
+        close=close,
         last=float(row["last"]),
         yesterday=float(row["yesterday"]),
-        volume=int(row["volume"]),
+        volume=volume,
         value=int(row["value"]),
         trade_count=int(row["trade_count"]),
     )
