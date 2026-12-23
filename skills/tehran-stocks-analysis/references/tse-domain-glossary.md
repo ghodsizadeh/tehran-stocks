@@ -39,8 +39,8 @@ Daily floor (`pMin`) and ceiling (`pMax`) enforced by TSETMC's circuit-breaker r
 
 When a company distributes a cash dividend (`تقسیم سود نقدی`) or executes a capital increase (`افزایش سرمایه` from retained earnings, revaluation, or cash contribution), the unadjusted price drops sharply on the reopening date (`بازگشایی پس از مجمع`).
 
-- `GetPriceAdjustList` provides adjustment records (`dEven`, `pClosing`, `pClosingNotAdjusted`, `corporateTypeCode`).
-- `tehran-stocks` applies cumulative backward adjustment factors to historical OHLCV bars so multi-year returns, CAGR, RSI, and moving averages remain continuous without artificial gaps.
+- `GetPriceAdjustList` provides adjustment records (`dEven`, `pClosing`, `pClosingNotAdjusted`, `corporateTypeCode`). Since mid-2020 it lists cash dividends only, so never build adjusted prices from it alone.
+- `tehran-stocks` (v3.0.2+) derives each factor from the session's reference price (`priceYesterday`) versus the previous close, and uses the list only to fill gaps in older data. It then applies cumulative backward adjustment factors to historical OHLCV bars so multi-year returns, CAGR, RSI, and moving averages remain continuous without artificial gaps.
 
 ---
 

@@ -1099,7 +1099,7 @@ def create_server(
         ] = True,
         include_adjustments: Annotated[
             bool,
-            Field(description="Include dividend and capital-increase price adjustment factors."),
+            Field(description="Include TSETMC's listed price adjustments (dividends only since mid-2020; see share changes for capital increases)."),
         ] = True,
         include_etf: Annotated[
             bool,

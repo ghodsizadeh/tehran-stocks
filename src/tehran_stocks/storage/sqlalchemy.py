@@ -655,13 +655,18 @@ class SQLAlchemyStore:
         if limit == 0:
             return []
 
-        ins_code, rows = self._query_date_series(daily_prices_table, symbol, start=start, end=end)
+        # Later corporate actions also rescale earlier prices, so ``end`` applies after adjusting.
+        ins_code, rows = self._query_date_series(
+            daily_prices_table, symbol, start=start, end=None if adjusted else end
+        )
         if ins_code is None:
             return []
 
         bars = [row_to_daily_bar(row) for row in rows]
         if adjusted and bars:
             bars = adjust_prices(bars, self.get_adjustments(ins_code))
+            end_date = coerce_storage_date(end)
+            bars = [bar for bar in bars if end_date is None or bar.date <= end_date]
         return slice_recent(bars, limit)
 
     def get_client_types(

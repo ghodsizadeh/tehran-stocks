@@ -187,14 +187,18 @@ class SyncPrices(_SyncResource):
         raw_history = self._transport.get_json(
             f"/api/ClosingPrice/GetClosingPriceDailyList/{ins_code}/{days}"
         )
-        bars = _parse_history(raw_history, ins_code, start_date=start_date, end_date=end_date)
-        if not adjusted or not bars:
-            return bars
+        if not adjusted:
+            return _parse_history(raw_history, ins_code, start_date=start_date, end_date=end_date)
 
+        # Later corporate actions also rescale earlier prices, so ``end`` applies afterwards.
+        bars = _parse_history(raw_history, ins_code, start_date=start_date)
+        if not bars:
+            return bars
         raw_adjustments = self._transport.get_json(
             f"/api/ClosingPrice/GetPriceAdjustList/{ins_code}"
         )
-        return adjust_prices(bars, _parse_adjustments(raw_adjustments, ins_code))
+        bars = adjust_prices(bars, _parse_adjustments(raw_adjustments, ins_code))
+        return [bar for bar in bars if end_date is None or bar.date <= end_date]
 
     def adjustments(self, symbol: str | int) -> list[PriceAdjustment]:
         """Fetch historical corporate-action price adjustment factors for ``symbol``."""
@@ -272,10 +276,10 @@ class AsyncPrices(_AsyncResource):
                 history_coro,
                 self._transport.get_json(f"/api/ClosingPrice/GetPriceAdjustList/{ins_code}"),
             )
-            bars = _parse_history(raw_history, ins_code, start_date=start_date, end_date=end_date)
-            if not bars:
-                return bars
-            return adjust_prices(bars, _parse_adjustments(raw_adjustments, ins_code))
+            # Later corporate actions also rescale earlier prices, so ``end`` applies afterwards.
+            bars = _parse_history(raw_history, ins_code, start_date=start_date)
+            bars = adjust_prices(bars, _parse_adjustments(raw_adjustments, ins_code))
+            return [bar for bar in bars if end_date is None or bar.date <= end_date]
 
         raw_history = await history_coro
         return _parse_history(raw_history, ins_code, start_date=start_date, end_date=end_date)

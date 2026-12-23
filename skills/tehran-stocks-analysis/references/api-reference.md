@@ -26,7 +26,7 @@ ts.shareholders("کگل")                                    # -> list[Sharehold
 ts.codal("کگل", limit=10)                                 # -> list[CodalAnnouncement]
 ts.etf("بمان")                                            # -> ETFInfo
 ts.to_dataframe(records, jalali=True, index_by_date=True) # -> pd.DataFrame
-ts.adjust_prices(bars, adjustments)                       # -> list[DailyBar]
+ts.adjust_prices(bars, adjustments)                       # -> list[DailyBar]; pass unbroken bars, slice afterwards
 ```
 
 ### Sync & Async Clients
@@ -57,7 +57,7 @@ Every resource module exposes both Sync and Async methods on `client.<namespace>
 | **`instruments`** | `share_changes(symbol)` | `/api/Instrument/GetInstrumentShareChange/{insCode}` | `dEven`, `numberOfShareNew`, `numberOfShareOld` |
 | **`instruments`** | `related(sector_code)` | `/api/ClosingPrice/GetRelatedCompany/{sectorCode}` | Peer instruments in the same industry group |
 | **`prices`** | `quote(symbol)` | `/api/ClosingPrice/GetClosingPriceInfo/{insCode}` | Live `pDrCotVal`, `pClosing`, OHLC, `zTotTran`, `qTotTran5J`, `qTotCap`, `priceChange`, `instrumentState` |
-| **`prices`** | `history(symbol, days=0, start=None, end=None, adjusted=False)` | `/api/ClosingPrice/GetClosingPriceDailyList/{insCode}/{days}` | Daily OHLCV (`0` = full history; `adjusted=True` applies `adjust_prices()` using `GetPriceAdjustList`) |
+| **`prices`** | `history(symbol, days=0, start=None, end=None, adjusted=False)` | `/api/ClosingPrice/GetClosingPriceDailyList/{insCode}/{days}` | Daily OHLCV (`0` = full history; `adjusted=True` applies `adjust_prices()`; factors come from the bars' reference prices plus `GetPriceAdjustList`) |
 | **`prices`** | `adjustments(symbol)` | `/api/ClosingPrice/GetPriceAdjustList/{insCode}` | `dEven`, `pClosing`, `pClosingNotAdjusted`, `corporateTypeCode` |
 | **`prices`** | `order_book(symbol, *, include_thresholds=False)` | `/api/BestLimits/{insCode}` | 5-level live bid/ask book (`include_thresholds=True` fetches `pMin`/`pMax` for queue flags) |
 | **`prices`** | `intraday(symbol, date=None)` | `/api/ClosingPrice/GetClosingPriceHistory/{insCode}/{dEven}` | Intraday closing/last price ticks for a session |

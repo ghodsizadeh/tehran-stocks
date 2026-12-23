@@ -189,7 +189,7 @@ def test_cli_zero_side_effect_import_and_help(tmp_path: Path) -> None:
 
     version_res = runner.invoke(app, ["--version"])
     assert version_res.exit_code == 0
-    assert "3.0.1" in version_res.stdout
+    assert "3.0.2" in version_res.stdout
 
 
 def test_on_demand_search_and_quote_table_json_csv(tmp_path: Path) -> None:

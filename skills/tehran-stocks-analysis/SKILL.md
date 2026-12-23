@@ -13,7 +13,7 @@ compatibility: >-
   StorageBackend database.
 metadata:
   author: tehran-stocks
-  version: "3.0.1"
+  version: "3.0.2"
   repository: "https://github.com/ghodsizadeh/tehran-stocks"
   homepage: "https://ghodsizadeh.github.io/tehran-stocks/"
 ---
@@ -92,7 +92,7 @@ Always combine **price**, **real money flow (`حقیقی / حقوقی`)**, **ord
 
 ### Playbook C: Adjusted Price History & Jalali Analytics (`jalali-pandas` v1.0.0)
 
-Raw TSE prices drop sharply on dividend (`مجمع`) and capital-increase (`افزایش سرمایه`) ex-dates. **Always pass `adjusted=True`** (which applies `GetPriceAdjustList` backward factors via `adjust_prices()`) for multi-period returns, moving averages, or technical indicators.
+Raw TSE prices drop sharply on dividend (`مجمع`) and capital-increase (`افزایش سرمایه`) ex-dates. **Always pass `adjusted=True`** (adjusts for dividends, capital increases, and fund splits; needs v3.0.2+, since earlier v3 releases missed capital increases) for multi-period returns, moving averages, or technical indicators.
 
 ```python
 import jalali_pandas  # registers .jalali Series & DataFrame accessors

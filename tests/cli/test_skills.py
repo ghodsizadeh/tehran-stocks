@@ -60,7 +60,7 @@ def test_repo_skills_exist_and_conform_to_agentskills_spec() -> None:
         assert 10 <= len(fm["compatibility"]) <= 500
         assert isinstance(fm["metadata"], dict)
         assert fm["metadata"]["author"] == "tehran-stocks"
-        assert fm["metadata"]["version"] == "3.0.1"
+        assert fm["metadata"]["version"] == "3.0.2"
         assert "github.com/ghodsizadeh/tehran-stocks" in fm["metadata"]["repository"]
 
     # Ensure documentation references exact v3.0 CLI, SDK, MCP, and Jalali APIs.
@@ -225,7 +225,7 @@ def test_cli_skill_list_and_path_outputs(tmp_path: Path) -> None:
     assert list_csv.exit_code == 0
     csv_rows = list(csv.DictReader(io.StringIO(list_csv.stdout)))
     assert len(csv_rows) == 2
-    assert csv_rows[0]["version"] == "3.0.1"
+    assert csv_rows[0]["version"] == "3.0.2"
 
     # tse skill path (plain, --json, single skill, unknown skill error)
     path_plain = runner.invoke(app, ["skill", "path"])
