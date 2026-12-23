@@ -142,6 +142,26 @@ def _as_float(value: Any, default: float = 0.0) -> float:
     return default if parsed is None else parsed
 
 
+def _price_change(
+    last: float,
+    yesterday: float,
+    *,
+    reported: float | None = None,
+    volume: Any = None,
+) -> float:
+    """Return the last-trade change versus the previous close.
+
+    TSETMC often reports ``priceChange=0`` while the last trade has moved, so the change is
+    computed whenever both prices are known. A session with an explicit zero volume has not
+    moved: its last price is carried over from an earlier session.
+    """
+    if volume is not None and _as_int(volume) == 0:
+        return reported or 0.0
+    if last > 0 and yesterday > 0:
+        return last - yesterday
+    return reported or 0.0
+
+
 def _as_date(value: Any) -> date:
     if isinstance(value, datetime):
         return value.date()

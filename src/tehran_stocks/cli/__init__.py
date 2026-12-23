@@ -342,6 +342,7 @@ def _open_cli_store(
     backend: str | None = None,
     init_schema: bool = False,
     require_exists: bool = False,
+    read_only: bool = False,
 ) -> Any:
     try:
         from tehran_stocks.storage import open_store  # type: ignore[import-not-found]
@@ -358,7 +359,7 @@ def _open_cli_store(
                 f"Run 'tse db init --db {_sanitize_db_target(db)}' first."
             )
 
-    return open_store(db, backend=backend, init_schema=init_schema)
+    return open_store(db, backend=backend, init_schema=init_schema, read_only=read_only)
 
 
 app = typer.Typer(
@@ -1063,7 +1064,10 @@ def screen_cmd(
     fmt: FormatOption = OutputFormat.TABLE,
     as_json: JsonOption = False,
 ) -> None:
-    """Screen live full-market watch instruments by value, volume, change, or flow."""
+    """Screen live full-market watch instruments by value, volume, change, or flow.
+
+    Sorting by money_flow or buyer_power skips instruments without trades in this session.
+    """
     resolved_fmt = resolve_output_format(fmt, as_json)
     needs_flow = with_flow or sort in (ScreenSort.MONEY_FLOW, ScreenSort.BUYER_POWER)
 
@@ -1091,6 +1095,9 @@ def screen_cmd(
                     for item in watch_items
                     if _matches_sector(item.sector_code, target_codes, cleaned_sector)
                 ]
+
+        if sort in (ScreenSort.MONEY_FLOW, ScreenSort.BUYER_POWER):
+            watch_items = [item for item in watch_items if item.volume > 0]
 
         enriched: list[dict[str, Any]] = []
         for item in watch_items:
@@ -1153,6 +1160,12 @@ def screen_cmd(
         fmt=resolved_fmt,
         columns=columns,
         title=f"Market Screen (sort={sort.value})",
+        empty_message=(
+            "No matching instrument has traded in this session. "
+            "The market may be closed or not open yet."
+            if sort in (ScreenSort.MONEY_FLOW, ScreenSort.BUYER_POWER)
+            else "No results found."
+        ),
     )
 
 
@@ -1359,7 +1372,9 @@ def db_status_cmd(
     """Inspect table row counts, date coverage, and sync metadata."""
     resolved_fmt = resolve_output_format(fmt, as_json)
     with _db_error_boundary(db):
-        store = _open_cli_store(db, backend=backend, init_schema=False, require_exists=True)
+        store = _open_cli_store(
+            db, backend=backend, init_schema=False, require_exists=True, read_only=True
+        )
         try:
             payload = {"db": _sanitize_db_target(db), **store.stats()}
         finally:
@@ -1385,7 +1400,7 @@ def db_query_cmd(
     sql: Annotated[str, typer.Argument(help="Read-only SQL SELECT/WITH query to execute.")],
     limit: Annotated[
         int,
-        typer.Option("--limit", "-n", min=0, help="Max displayed rows (0 for all returned)."),
+        typer.Option("--limit", "-n", min=0, help="Max rows to read (0 for all)."),
     ] = 0,
     backend: Annotated[
         str | None,
@@ -1397,14 +1412,14 @@ def db_query_cmd(
     """Execute a validated read-only SQL query against the local database."""
     resolved_fmt = resolve_output_format(fmt, as_json)
     with _db_error_boundary(db):
-        store = _open_cli_store(db, backend=backend, init_schema=False, require_exists=True)
+        store = _open_cli_store(
+            db, backend=backend, init_schema=False, require_exists=True, read_only=True
+        )
         try:
-            rows = store.query_readonly(sql)
+            rows = store.query_readonly(sql, max_rows=limit or None)
         finally:
             store.close()
 
-    if limit > 0:
-        rows = rows[:limit]
     columns = [ColumnSpec(key, key, formatter=fmt_text) for key in rows[0]] if rows else []
     output_records(
         rows,

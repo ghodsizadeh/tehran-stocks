@@ -1,6 +1,6 @@
 [project]
 name = "tehran-stocks"
-version = "3.0.0"
+version = "3.0.1"
 description = "Modern, batteries-included, agent-ready Python SDK, CLI, and MCP server for the Tehran Stock Exchange (TSETMC)"
 authors = [{ name = "Mehdi Ghodsizadeh", email = "mehdi.ghodsizadeh@gmail.com" }]
 maintainers = [{ name = "Mehdi Ghodsizadeh", email = "mehdi.ghodsizadeh@gmail.com" }]
@@ -35,7 +35,7 @@ classifiers = [
     "Topic :: Office/Business :: Financial :: Investment",
 ]
 dependencies = [
-    "httpx2[http2]>=2.16.2",
+    "httpx2[http2,socks]>=2.16.2",
     "pandas>=2.1",
     "jalali-pandas>=1.0.0",
     "typer>=0.16.0",

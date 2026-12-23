@@ -15,6 +15,8 @@ from tehran_stocks.types.instrument import Instrument
 from tehran_stocks.utils.persian import normalize_persian
 
 _ISIN_RE = re.compile(r"^IR[A-Z0-9]{10}$")
+_WATCH_PATH = "/api/ClosingPrice/GetMarketWatch"
+_MAX_ISIN_CANDIDATES = 8
 _PRIMARY_BOARDS = frozenset({"N1", "N2", "1A", "2A", "5N", "G1", "G2"})
 
 
@@ -116,6 +118,38 @@ class _BaseResolver:
             1 if "ح ." not in instrument.name else 0,
         )
 
+    @staticmethod
+    def _match_watch_isin(payload: Any, isin: str) -> tuple[str | None, list[str]]:
+        """Find ``isin`` in a GetMarketWatch payload.
+
+        TSETMC text search does not index ISINs. The market watch lists each instrument's
+        ``instrumentID`` (e.g. ``IRO1GOLG0001``), which differs from its ``cIsin``
+        (``IRO1GOLG0005``) only in the trailing digits. Returns an exact match, or the insCodes
+        of the closest instruments, whose ``cIsin`` still has to be checked.
+        """
+        rows = payload.get("marketwatch") if isinstance(payload, Mapping) else payload
+        candidates: list[tuple[bool, str]] = []
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, Mapping):
+                continue
+            ins_code = str(row.get("insCode") or "").strip()
+            instrument_id = str(row.get("insID") or "").strip().upper()
+            if not ins_code or ins_code == "0":
+                continue
+            if instrument_id == isin:
+                return ins_code, []
+            if instrument_id[:8] == isin[:8]:
+                candidates.append((instrument_id[:11] != isin[:11], ins_code))
+        candidates.sort()
+        return None, [code for _, code in candidates[:_MAX_ISIN_CANDIDATES]]
+
+    @staticmethod
+    def _info_has_isin(payload: Any, isin: str) -> bool:
+        info = payload.get("instrumentInfo") if isinstance(payload, Mapping) else None
+        if not isinstance(info, Mapping):
+            return False
+        return isin in {str(info.get(k) or "").strip().upper() for k in ("cIsin", "instrumentID")}
+
     @classmethod
     def _select_ins_code(
         cls,
@@ -173,6 +207,16 @@ class SyncResolver(_BaseResolver):
         with self._lock:
             super().clear_cache()
 
+    def _resolve_isin(self, isin: str, raw_query: str) -> str:
+        exact, candidates = self._match_watch_isin(self._transport.get_json(_WATCH_PATH), isin)
+        if exact is not None:
+            return exact
+        for ins_code in candidates:
+            info = self._transport.get_json(f"/api/Instrument/GetInstrumentInfo/{ins_code}")
+            if self._info_has_isin(info, isin):
+                return ins_code
+        raise InstrumentNotFoundError(raw_query)
+
     def resolve(self, identifier: str | int) -> str:
         """Resolve a Persian/Arabic symbol, ISIN, or numeric insCode into an ``insCode``."""
         raw_query = str(identifier)
@@ -193,7 +237,14 @@ class SyncResolver(_BaseResolver):
             return cached
 
         payload = self._transport.get_json(self._search_path(normalized))
-        ins_code = self._select_ins_code(payload, raw_query=raw_query, normalized_query=normalized)
+        try:
+            ins_code = self._select_ins_code(
+                payload, raw_query=raw_query, normalized_query=normalized
+            )
+        except InstrumentNotFoundError:
+            if not _ISIN_RE.match(cache_key):
+                raise
+            ins_code = self._resolve_isin(cache_key, raw_query)
         with self._lock:
             self._cache_set(cache_key, ins_code)
         return ins_code
@@ -205,6 +256,17 @@ class AsyncResolver(_BaseResolver):
     def __init__(self, transport: AsyncTransport, *, cache_ttl: float = 3600.0) -> None:
         super().__init__(cache_ttl=cache_ttl)
         self._transport = transport
+
+    async def _resolve_isin(self, isin: str, raw_query: str) -> str:
+        watch = await self._transport.get_json(_WATCH_PATH)
+        exact, candidates = self._match_watch_isin(watch, isin)
+        if exact is not None:
+            return exact
+        for ins_code in candidates:
+            info = await self._transport.get_json(f"/api/Instrument/GetInstrumentInfo/{ins_code}")
+            if self._info_has_isin(info, isin):
+                return ins_code
+        raise InstrumentNotFoundError(raw_query)
 
     async def resolve(self, identifier: str | int) -> str:
         """Resolve a Persian/Arabic symbol, ISIN, or numeric insCode into an ``insCode``."""
@@ -225,6 +287,13 @@ class AsyncResolver(_BaseResolver):
             return cached
 
         payload = await self._transport.get_json(self._search_path(normalized))
-        ins_code = self._select_ins_code(payload, raw_query=raw_query, normalized_query=normalized)
+        try:
+            ins_code = self._select_ins_code(
+                payload, raw_query=raw_query, normalized_query=normalized
+            )
+        except InstrumentNotFoundError:
+            if not _ISIN_RE.match(cache_key):
+                raise
+            ins_code = await self._resolve_isin(cache_key, raw_query)
         self._cache_set(cache_key, ins_code)
         return ins_code

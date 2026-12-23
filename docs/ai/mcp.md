@@ -111,12 +111,20 @@ tse mcp --transport streamable-http --host 127.0.0.1 --port 8000 \
   --db ./tse.sqlite --timeout 30
 ```
 
+آدرسی که باید در کلاینت وارد کنید مسیر **`/mcp`** روی همین میزبان و پورت است؛ با تنظیمات پیش‌فرض:
+
+```text
+http://127.0.0.1:8000/mcp
+```
+
+سرور هیچ احراز هویتی ندارد؛ آن را فقط روی آدرس محلی یا شبکه‌ای که به آن اعتماد دارید اجرا کنید.
+
 | گزینهٔ خط فرمان | متغیر محیطی معادل | کاربرد |
 | :--- | :--- | :--- |
 | `--db` | `TEHRAN_STOCKS_DB` | مسیر فایل SQLite یا URI برای PostgreSQL / DuckDB |
 | `--transport` | — | نوع ارتباط: `stdio` (پیش‌فرض) یا `streamable-http` |
 | `--timeout` | `TEHRAN_STOCKS_TIMEOUT` | زمان انتظار درخواست‌های HTTP به ثانیه |
-| `--proxy` | `TEHRAN_STOCKS_PROXY` | آدرس پروکسی HTTP یا SOCKS در صورت نیاز |
+| `--proxy` | `TEHRAN_STOCKS_PROXY` | آدرس پروکسی HTTP یا SOCKS (`socks5://...`)؛ از نسخهٔ ۳.۰.۱ برای SOCKS بستهٔ جداگانه‌ای لازم نیست |
 | `--host` / `--port` | — | آدرس و پورت سرور در حالت `streamable-http` |
 | `--log-level` *(روی `tehran-stocks-mcp`)* | `TEHRAN_STOCKS_LOG_LEVEL` | سطح لاگ روی `stderr` (پیش‌فرض `INFO`) |
 
@@ -136,13 +144,13 @@ tse mcp --transport streamable-http --host 127.0.0.1 --port 8000 \
 > **پرامپت شما:**
 > «وضعیت امروز بورس تهران و اختلاف رشد شاخص کل و هم‌وزن را بگو. بعد از کل بازار، ۱۰ نماد برتر که صف خرید ندارند ولی قدرت خریدار بالای ۱.۵ و بیشترین ورود پول حقیقی را دارند فهرست کن.»
 
-**چه اتفاقی می‌افتد؟** دستیار منبع `tsetmc://market/overview` (یا ابزار `get_market_overview`) و ابزار `screen_market` را صدا می‌زند و در چند ثانیه فهرست فیلترشده را برمی‌گرداند.
+**چه اتفاقی می‌افتد؟** دستیار منبع `tsetmc://market/overview` (یا ابزار `get_market_overview`) و ابزار `screen_market` را با `exclude_queue="buy"` صدا می‌زند (نمادهای دارای صف خرید پیش از مرتب‌سازی کنار گذاشته می‌شوند) و در چند ثانیه فهرست فیلترشده را برمی‌گرداند.
 
 ### سناریوی ۳: بررسی حباب صندوق‌های ETF
 > **پرامپت شما:**
-> «قیمت فعلی صندوق **بمان** را با NAV ابطال و NAV آماری آن مقایسه کن و بگو الان چقدر حباب مثبت یا منفی دارد.»
+> «قیمت فعلی صندوق **بمان** را با NAV ابطال آن مقایسه کن و بگو الان چقدر حباب مثبت یا منفی دارد.»
 
-**چه اتفاقی می‌افتد؟** دستیار با `get_fundamentals_and_events(symbol="بمان", include_etf=True)` و `get_stock_snapshot` درصد حباب را دقیق محاسبه می‌کند.
+**چه اتفاقی می‌افتد؟** دستیار با `get_fundamentals_and_events(symbol="بمان", include_etf=True)` و `get_stock_snapshot` درصد حباب را نسبت به NAV ابطال محاسبه می‌کند. پاسخ NAV شامل قیمت بازار نیست، پس قیمت باید از `get_stock_snapshot` گرفته شود. اگر TSETMC برای صندوقی NAV آماری منتشر نکند، مقدار `statistical_nav` برابر `null` است.
 
 ### سناریوی ۴: پرس‌وجوی تحلیلی روی تاریخچهٔ دیتابیس محلی *(با `--db`)*
 > **پرامپت شما:**
@@ -156,4 +164,4 @@ tse mcp --transport streamable-http --host 127.0.0.1 --port 8000 \
 
 - **۱۰ ابزار زندهٔ بازار:** جست‌وجوی نماد (`search_instruments`)، گزارش یکپارچهٔ سهم (`get_stock_snapshot`)، تاریخچهٔ تعدیل‌شده با تاریخ جلالی (`get_price_history`)، جریان پول حقیقی/حقوقی (`get_client_type_flow`)، ۵ سطر سفارش و تشخیص صف (`get_order_book`)، بنیاد/سهامداران/ETF (`get_fundamentals_and_events`)، نمای کلی بازار (`get_market_overview`)، شاخص‌ها و اثر نمادها (`get_indices`)، فیلتر کل بازار (`screen_market`)، کدال و پیام ناظر (`get_disclosures`).
 - **۲ ابزار پایگاه داده (فقط با `--db`):** همگام‌سازی افزایشی (`sync_local_db`) و اجرای SQL فقط‌خواندنی (`query_local_db`).
-- **۳ منبع آماده (MCP Resources):** `tsetmc://market/overview`، `tsetmc://market/sectors` و `tsetmc://instrument/{symbol}`.
+- **۳ منبع آماده (MCP Resources):** دو منبع ثابت `tsetmc://market/overview` و `tsetmc://market/sectors` (در `resources/list`) و یک الگوی منبع `tsetmc://instrument/{symbol}` (در `resources/templates/list`). اگر کلاینت شما فقط دو منبع نشان می‌دهد، الگو را در فهرست templates پیدا کنید.

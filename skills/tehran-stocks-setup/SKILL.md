@@ -12,7 +12,7 @@ compatibility: >-
   installation and optional [postgres] or [duckdb] extras for external databases).
 metadata:
   author: tehran-stocks
-  version: "3.0.0"
+  version: "3.0.1"
   repository: "https://github.com/ghodsizadeh/tehran-stocks"
   homepage: "https://ghodsizadeh.github.io/tehran-stocks/"
 ---
@@ -253,5 +253,5 @@ tse skill install --target claude --scope global --overwrite
 ### Common Setup Issues
 
 1. **Persian vs. Arabic `ک`/`ی` characters**: v3.0 normalizes Persian (`ک`, `ی`) and Arabic (`ك`, `ي`) transparently via `normalize_persian()`, so `"کگل"` and `"كگل"` resolve identically.
-2. **Slow or blocked connections to `cdn.tsetmc.com`**: Set `--timeout` / `TEHRAN_STOCKS_TIMEOUT` or route via `--proxy` / `TEHRAN_STOCKS_PROXY`. `httpx2` handles HTTP/2, system TLS (`truststore`), and browser `User-Agent` headers automatically (`GET` endpoints only).
+2. **Slow or blocked connections to `cdn.tsetmc.com`**: TSETMC is often unreachable from outside Iran (`Could not connect to https://cdn.tsetmc.com`). Route through a proxy that exits in Iran with `--proxy` / `TEHRAN_STOCKS_PROXY` (HTTP or `socks5://`, both work out of the box). For slow links, raise `--timeout` / `TEHRAN_STOCKS_TIMEOUT`. `httpx2` handles HTTP/2, system TLS (`truststore`), and browser `User-Agent` headers automatically (`GET` endpoints only).
 3. **Missing driver error in `SQLAlchemyStore`**: Install `tehran-stocks[postgres]` or `tehran-stocks[duckdb]` for external database engines; `SQLiteStore` works with zero extras.

@@ -102,8 +102,10 @@ class StorageBackend(Protocol):
         self,
         sql: str,
         params: Mapping[str, Any] | Sequence[Any] | None = None,
+        *,
+        max_rows: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Execute a read-only SQL query and return rows as dictionaries."""
+        """Execute a read-only SQL query and return at most ``max_rows`` rows as dictionaries."""
         ...
 
     def stats(self) -> dict[str, Any]:

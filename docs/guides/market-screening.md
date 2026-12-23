@@ -128,7 +128,7 @@ for s in top_sectors[:10]:
 
 ## گام ۴: بررسی حباب قیمتی صندوق‌های ETF و بازار اختیار معامله
 
-برای صندوق‌های قابل معامله (سهامی، طلا، درآمد ثابت)، شاخص کلیدی مقایسهٔ قیمت معامله با **NAV ابطال** (`redemption_nav`) و **NAV آماری** (`statistical_nav`) است:
+برای صندوق‌های قابل معامله (سهامی، طلا، درآمد ثابت)، شاخص کلیدی مقایسهٔ قیمت معامله با **NAV ابطال** (`redemption_nav`) است. همهٔ مقادیر به ریال‌اند و قیمت بازار باید جداگانه از `quote` گرفته شود. **NAV آماری** (`statistical_nav`) برای همهٔ صندوق‌ها منتشر نمی‌شود و در آن صورت `None` است:
 
 ```python
 with ts.Client() as client:
@@ -137,7 +137,8 @@ with ts.Client() as client:
 
 print(f"قیمت معامله: {q.last:,.0f} ریال")
 print(f"NAV ابطال:   {etf_info.redemption_nav:,.0f} ریال")
-print(f"NAV آماری:   {etf_info.statistical_nav:,.0f} ریال")
+if etf_info.statistical_nav is not None:
+    print(f"NAV آماری:   {etf_info.statistical_nav:,.0f} ریال")
 
 if etf_info.redemption_nav > 0:
     bubble_pct = (q.last - etf_info.redemption_nav) / etf_info.redemption_nav * 100

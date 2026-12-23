@@ -44,7 +44,9 @@ class Instrument(SerializableMixin):
             symbol=_as_str(_pick(data, "lVal18AFC", "lva", "symbol", default=""), normalize=True),
             name=_as_str(_pick(data, "lVal30", "lvc", "name", default=""), normalize=True),
             isin=_as_str(_pick(data, "cIsin", "insID", "isin", default="")),
-            instrument_id=_as_str(_pick(data, "instrumentID", "instrument_id", default="")),
+            instrument_id=_as_str(
+                _pick(data, "instrumentID", "insID", "instrument_id", default="")
+            ),
             market=_as_str(_pick(data, "flowTitle", "market", default=""), normalize=True),
             flow=_as_optional_int(_pick(data, "flow")),
             sector_code=_as_str(_pick(data, "cSecVal", "csv", default=sector.get("cSecVal", ""))),

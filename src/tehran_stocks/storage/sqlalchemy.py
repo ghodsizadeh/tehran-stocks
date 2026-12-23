@@ -47,6 +47,7 @@ from tehran_stocks.storage._sql import (
     daily_bar_to_row,
     dedupe_rows,
     escape_like,
+    fetch_rows,
     instrument_to_row,
     normalize_identifier,
     normalize_persian,
@@ -61,6 +62,7 @@ from tehran_stocks.storage._sql import (
     slice_recent,
     utc_now_iso,
     validate_limit,
+    validate_max_rows,
     validate_readonly_sql,
 )
 from tehran_stocks.types.client_type import ClientTypeDaily
@@ -248,6 +250,7 @@ class SQLAlchemyStore:
         *,
         auto_init: bool = True,
         echo: bool = False,
+        read_only: bool = False,
         **engine_kwargs: Any,
     ) -> None:
         self.url = normalize_sqlalchemy_url(url)
@@ -276,12 +279,12 @@ class SQLAlchemyStore:
             def _configure_sqlite(dbapi_conn: Any, _connection_record: Any) -> None:
                 cursor = dbapi_conn.cursor()
                 cursor.execute("PRAGMA foreign_keys = ON")
-                if not is_sqlite_memory:
+                if not is_sqlite_memory and not read_only:
                     cursor.execute("PRAGMA journal_mode = WAL")
                     cursor.execute("PRAGMA synchronous = NORMAL")
                 cursor.close()
 
-        if auto_init:
+        if auto_init and not (read_only and self.dialect_name == "sqlite"):
             self.init_schema()
 
     def _ensure_open(self) -> None:
@@ -683,13 +686,22 @@ class SQLAlchemyStore:
         self,
         sql: str,
         params: Mapping[str, Any] | Sequence[Any] | None = None,
+        *,
+        max_rows: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Execute a validated ``SELECT``/``WITH`` query inside a rolled-back transaction."""
+        """Execute a validated ``SELECT``/``WITH`` query inside a rolled-back transaction.
+
+        ``max_rows`` stops reading from the database after that many rows.
+        """
+        validate_max_rows(max_rows)
         cleaned_sql = validate_readonly_sql(sql, allow_pragma=False)
         self._ensure_open()
 
         try:
             with self._engine.connect() as conn:
+                if max_rows is not None:
+                    # Without a server-side cursor, drivers buffer the whole result first.
+                    conn = conn.execution_options(stream_results=True)
                 trans = conn.begin()
                 try:
                     if self.dialect_name == "sqlite":
@@ -706,7 +718,7 @@ class SQLAlchemyStore:
 
                     if not result.returns_rows:
                         return []
-                    return [dict(row) for row in result.mappings().all()]
+                    return [dict(row) for row in fetch_rows(result.mappings(), max_rows)]
                 finally:
                     if self.dialect_name == "sqlite":
                         try:

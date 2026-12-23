@@ -69,7 +69,7 @@ def test_zero_side_effect_import(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "import tehran_stocks; assert tehran_stocks.__version__ == '3.0.0'",
+            "import tehran_stocks; assert tehran_stocks.__version__ == '3.0.1'",
         ],
         cwd=tmp_path,
         env=env,

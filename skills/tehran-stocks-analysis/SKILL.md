@@ -13,7 +13,7 @@ compatibility: >-
   StorageBackend database.
 metadata:
   author: tehran-stocks
-  version: "3.0.0"
+  version: "3.0.1"
   repository: "https://github.com/ghodsizadeh/tehran-stocks"
   homepage: "https://ghodsizadeh.github.io/tehran-stocks/"
 ---
@@ -70,7 +70,7 @@ Always combine **price**, **real money flow (`حقیقی / حقوقی`)**, **ord
 - **MCP**:
   - Read `tsetmc://market/overview` and `tsetmc://market/sectors` (or call `get_market_overview` and `get_indices`)
   - Compare **TEDPIX (`شاخص کل`, `32097828799138957`)** against the **Equal-Weighted Index (`شاخص کل هم‌وزن`)** (`breadth.breadth_spread_pct`) to detect mega-cap vs. small/mid-cap divergence
-  - Screen candidates with `screen_market` (supports `sector_code`, `min_buyer_power`, `min_real_money_flow`, `queue_only="buy"|"sell"`, `sort_by`)
+  - Screen candidates with `screen_market` (supports `sector_code`, `min_buyer_power`, `min_real_money_flow`, `queue_only="buy"|"sell"`, `exclude_queue="buy"|"sell"|"any"`, `sort_by`). To rule out queues, use `exclude_queue`; filtering the returned rows yourself loses lower-ranked matches. `traded_count: 0` means the market has not traded in this session, so report that instead of a ranking
 - **CLI**:
   ```bash
   tse market --json
@@ -178,6 +178,8 @@ For fixed-income, gold, or equity ETFs, compare traded price (`pDrCotVal` / `pCl
 - Python: `client.funds.etf(symbol)` (or `ts.etf(symbol)`) returning `ETFInfo` (`redemption_nav`, `subscription_nav`, `statistical_nav`, `nav_premium_pct`)
 - CLI: `tse info بمان --etf --json`
 - MCP: `get_fundamentals_and_events(symbol="بمان", include_etf=True)`
+
+The NAV response has no market price, so `nav_premium_pct` is null there. Take the price from `quote` / `get_stock_snapshot` and compute `(price - redemption_nav) / redemption_nav * 100`, stating whether you used the last or closing price (both IRR). `statistical_nav` is null when TSETMC does not publish it: say it is unavailable, never treat it as 0.
 
 ---
 

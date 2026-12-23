@@ -79,6 +79,12 @@ class ServerConfig:
     client_transport: Any | None = None
 
 
+def _package_version() -> str:
+    from tehran_stocks import __version__
+
+    return __version__
+
+
 def _parse_timeout_env(raw: str) -> float:
     try:
         value = float(raw)
@@ -611,9 +617,8 @@ def _open_store_for_query(storage_mod: Any, target: str) -> Any:
         )
     open_fn = storage_mod.open_store
     sig = inspect.signature(open_fn)
-    if "init_schema" in sig.parameters:
-        return open_fn(target, init_schema=False)
-    return open_fn(target)
+    options = {"init_schema": False, "read_only": True}
+    return open_fn(target, **{k: v for k, v in options.items() if k in sig.parameters})
 
 
 def _load_storage_module() -> Any:
@@ -747,15 +752,18 @@ async def _run_readonly_query(
 
     store = _open_store_for_query(storage_mod, config.db_path)
     try:
-        raw_rows = await _call_maybe_async(store.query_readonly, cleaned_sql)
-        rows_list = [_to_jsonable(dict(row)) for row in raw_rows]
-        truncated = len(rows_list) > limit
-        sliced = rows_list[:limit]
+        # One extra row tells a full page from a truncated one without reading the whole result.
+        # Custom backends may predate ``max_rows``.
+        bounded = "max_rows" in inspect.signature(store.query_readonly).parameters
+        kwargs = {"max_rows": limit + 1} if bounded else {}
+        raw_rows = await _call_maybe_async(store.query_readonly, cleaned_sql, **kwargs)
+        truncated = len(raw_rows) > limit
+        sliced = [_to_jsonable(dict(row)) for row in raw_rows[:limit]]
         columns = list(sliced[0].keys()) if sliced else []
         return {
             "database": _sanitize_db_label(config.db_path),
             "row_count": len(sliced),
-            "total_rows": len(rows_list),
+            "total_rows": None if truncated else len(sliced),
             "truncated": truncated,
             "columns": columns,
             "rows": sliced,
@@ -797,7 +805,7 @@ def create_server(
             "optional read-only SQLite/SQLAlchemy queries."
         ),
         instructions=_SERVER_INSTRUCTIONS,
-        version="3.0.0",
+        version=_package_version(),
     )
 
     # ------------------------------------------------------------------
@@ -1348,6 +1356,15 @@ def create_server(
             Literal["buy", "sell"] | None,
             Field(description="Optional filter for active buy queues ('buy') or sell queues ('sell')."),
         ] = None,
+        exclude_queue: Annotated[
+            Literal["buy", "sell", "any"] | None,
+            Field(
+                description=(
+                    "Leave out symbols in a buy queue ('buy'), a sell queue ('sell'), or either "
+                    "('any'). Applied before sorting and limit."
+                )
+            ),
+        ] = None,
         sort_by: Annotated[
             Literal[
                 "value",
@@ -1368,7 +1385,11 @@ def create_server(
             Field(ge=1, le=100, description="Maximum number of screened instruments to return."),
         ] = 20,
     ) -> dict[str, Any]:
-        """Screen and rank the full live market (GetMarketWatch + GetClientTypeAll) in 2 HTTP calls."""
+        """Screen and rank the full live market (GetMarketWatch + GetClientTypeAll) in 2 HTTP calls.
+
+        Ranking by real_money_flow or buyer_power skips instruments without trades in this
+        session. ``traded_count`` is 0 when the market has not traded yet.
+        """
         cleaned_query = normalize_persian(query).strip() if query else None
         cleaned_sector = normalize_persian(sector_code).strip() if sector_code else None
 
@@ -1384,7 +1405,10 @@ def create_server(
         ct_by_code = {ct.ins_code: ct for ct in ct_all}
         matched: list[dict[str, Any]] = []
 
+        needs_trades = sort_by in ("real_money_flow", "buyer_power")
         for item in watch_items:
+            if needs_trades and item.volume <= 0:
+                continue
             if cleaned_sector and not _sector_matches(item.sector_code, cleaned_sector):
                 continue
             if cleaned_query and (
@@ -1411,6 +1435,10 @@ def create_server(
                 continue
             if queue_only == "sell" and not row["is_sell_queue"]:
                 continue
+            if exclude_queue in ("buy", "any") and row["is_buy_queue"]:
+                continue
+            if exclude_queue in ("sell", "any") and row["is_sell_queue"]:
+                continue
             matched.append(row)
 
         def _sort_key(row: dict[str, Any]) -> tuple[bool, float]:
@@ -1425,6 +1453,7 @@ def create_server(
 
         return {
             "total_watched": len(watch_items),
+            "traded_count": sum(1 for item in watch_items if item.volume > 0),
             "matched_count": len(matched),
             "returned_count": len(sliced),
             "sort_by": sort_by,
@@ -1556,6 +1585,9 @@ def create_server(
             ] = 200,
         ) -> dict[str, Any]:
             """Execute a read-only analytical SQL query against the local database.
+
+            Reads at most ``limit`` rows. When ``truncated`` is true, ``total_rows`` is null; use
+            ``COUNT(*)`` if the exact total matters.
 
             Available tables: ``sectors``, ``instruments``, ``daily_prices``, ``client_types``,
             ``price_adjustments``, ``share_changes``, and ``sync_meta``. Mutating statements are rejected.
