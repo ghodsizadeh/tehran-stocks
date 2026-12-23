@@ -69,7 +69,7 @@ def test_zero_side_effect_import(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "import tehran_stocks; assert tehran_stocks.__version__ == '3.0.1'",
+            "import tehran_stocks; assert tehran_stocks.__version__ == '3.0.2'",
         ],
         cwd=tmp_path,
         env=env,
@@ -213,7 +213,8 @@ def test_adjust_prices_backward_cumulative() -> None:
     ]
 
     assert adjust_prices([], adjustments) == []
-    assert adjust_prices(bars, []) == bars
+    # Without the list, the reference-price gap in the bars still gives the 0.9 step
+    assert [b.close for b in adjust_prices(bars, [])] == pytest.approx([9000.0, 9000.0, 9200.0])
 
     adjusted = adjust_prices(bars, adjustments)
     assert len(adjusted) == 3

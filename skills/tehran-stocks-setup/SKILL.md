@@ -12,7 +12,7 @@ compatibility: >-
   installation and optional [postgres] or [duckdb] extras for external databases).
 metadata:
   author: tehran-stocks
-  version: "3.0.1"
+  version: "3.0.2"
   repository: "https://github.com/ghodsizadeh/tehran-stocks"
   homepage: "https://ghodsizadeh.github.io/tehran-stocks/"
 ---

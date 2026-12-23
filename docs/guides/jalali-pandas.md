@@ -11,7 +11,7 @@
 
 ## گام ۱: دریافت تاریخچهٔ تعدیل‌شده و تبدیل به DataFrame جلالی
 
-با تنظیم `adjusted=True` کتابخانه به‌طور خودکار فهرست رویدادهای تعدیل قیمت (`GetPriceAdjustList`) را می‌گیرد و تعدیل پس‌رو (Backward Adjustment) را روی ستون‌های `open`، `high`، `low`، `close`، `last` و `yesterday` اعمال می‌کند (در حالی که حجم و ارزش معاملات واقعی حفظ می‌شوند).
+با تنظیم `adjusted=True` کتابخانه رویدادهای سود نقدی و افزایش سرمایه را از قیمت مرجع هر روز و فهرست رسمی TSETMC (`GetPriceAdjustList`) تشخیص می‌دهد و تعدیل پس‌رو (Backward Adjustment) را روی ستون‌های `open`، `high`، `low`، `close`، `last` و `yesterday` اعمال می‌کند (در حالی که حجم و ارزش معاملات واقعی حفظ می‌شوند).
 
 ```python
 import tehran_stocks as ts
@@ -138,7 +138,8 @@ with ts.Client() as client:
     adjustments = client.prices.adjustments("کگل")
     share_changes = client.instruments.share_changes("کگل")
 
-print("--- تاریخچهٔ تعدیل‌های قیمت (مجمع / افزایش سرمایه) ---")
+# از میانهٔ ۱۳۹۹ این فهرست فقط سود نقدی را دارد؛ افزایش سرمایه‌ها در share_changes هستند
+print("--- تاریخچهٔ تعدیل‌های قیمت ---")
 for adj in adjustments[:5]:
     print(
         f"{adj.date}: پایانی تعدیل‌نشده {adj.unadjusted_close:,.0f} -> "
